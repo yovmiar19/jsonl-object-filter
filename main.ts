@@ -43,24 +43,32 @@ function isObjectLine(data, start, end) {
 }
 
 // Filter a whole file held in memory (at most 20,000,000 bytes by the
-// brief) and return the answer bytes.
+// brief) and return the answer bytes. Line ends are found with the
+// native Buffer.indexOf scan rather than a byte-at-a-time loop, and
+// the answer length is tallied as parts are collected so the final
+// concat allocates exactly once.
 function filterBytes(data) {
   const parts = [];
+  let answerLength = 0;
   let lineStart = 0;
-  for (let i = 0; i < data.length; i++) {
-    if (data[i] === LF) {
-      if (isObjectLine(data, lineStart, i)) {
-        parts.push(data.subarray(lineStart, i), LF_BUFFER);
-      }
-      lineStart = i + 1;
+  for (;;) {
+    const lfAt = data.indexOf(LF, lineStart);
+    if (lfAt === -1) {
+      break;
     }
+    if (isObjectLine(data, lineStart, lfAt)) {
+      parts.push(data.subarray(lineStart, lfAt), LF_BUFFER);
+      answerLength += lfAt - lineStart + 1;
+    }
+    lineStart = lfAt + 1;
   }
   // A last line with no LF after it is a line like any other. When the
   // file ends with an LF (or is empty) no further line follows it.
   if (lineStart < data.length && isObjectLine(data, lineStart, data.length)) {
     parts.push(data.subarray(lineStart, data.length), LF_BUFFER);
+    answerLength += data.length - lineStart + 1;
   }
-  return Buffer.concat(parts);
+  return Buffer.concat(parts, answerLength);
 }
 
 function main() {
